@@ -1,0 +1,50 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project Tianhe.xcodeproj \
+            -target Tianhe \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP="build/Release-iphoneos/Tianhe.app"
+          test -d "$APP"
+          rm -rf out && mkdir -p out/Payload
+          cp -R "$APP" out/Payload/Tianhe.app
+          (cd out && zip -qry ../Tianhe-unsigned.ipa Payload)
+          ls -lh Tianhe-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tianhe-unsigned-ipa
+          path: Tianhe-unsigned.ipa
+          retention-days: 30
